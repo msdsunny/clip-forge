@@ -1,0 +1,27 @@
+{
+  "name": "clipforge-video-editor",
+  "version": "1.0.0",
+  "description": "Privacy-first, browser-based universal video trimmer and exporter powered by FFmpeg.wasm. Supports MP4, MKV, AVI, MOV, WebM, FLV, WMV, TS, and more — 100% client-side.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "video-editor",
+    "video-trimmer",
+    "ffmpeg-wasm",
+    "webassembly",
+    "client-side",
+    "browser-video-editor",
+    "mp4",
+    "mkv",
+    "avi"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@ffmpeg/core": "^0.12.6",
+    "@ffmpeg/ffmpeg": "^0.12.10",
+    "@ffmpeg/util": "^0.12.1"
+  }
+}

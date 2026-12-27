@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipForge — Universal Web Video Trimmer &amp; Editor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path d="M10 4v16" />
+            <path d="M2 10h8" />
+            <path d="M2 14h8" />
+            <polygon points="14 9 19 12 14 15 14 9" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">ClipForge</span>
+          <span class="brand-sub">Universal Video Trimmer</span>
+        </div>
+      </div>
+
+      <div class="file-meta-bar" id="fileMetaBar" hidden>
+        <span class="meta-pill meta-name" id="metaFileName">—</span>
+        <span class="meta-pill" id="metaResolution">—</span>
+        <span class="meta-pill" id="metaDuration">—</span>
+        <span class="meta-pill" id="metaSize">—</span>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="engine-status" id="engineStatus" title="FFmpeg WebAssembly Engine">
+          <span class="status-dot" id="engineDot"></span>
+          <span id="engineText">Engine: Standby</span>
+        </div>
+
+        <label class="btn btn-secondary" for="fileInput">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span id="openBtnLabel">Open Video</span>
+        </label>
+        <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" hidden />
+
+        <button class="btn btn-primary" id="topExportBtn" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Export</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Center Preview Stage -->
+      <section class="stage-panel">
+        <div class="viewport" id="viewport">
+          <!-- Empty Dropzone -->
+          <div class="dropzone" id="dropzone">
+            <div class="dropzone-inner">
+              <div class="dropzone-icon">
+                <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <polygon points="23 7 16 12 23 17 23 7" />
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                </svg>
+              </div>
+              <h2>Drop any video file here</h2>
+              <p>Supports MP4, MOV, MKV, AVI, WebM, FLV, WMV, TS, 3GP &amp; more — processed 100% locally in your browser.</p>
+              <label class="btn btn-primary btn-lg" for="fileInput">Choose Video File</label>
+            </div>
+          </div>
+
+          <!-- Video Player -->
+          <video id="videoPlayer" playsinline preload="auto" hidden></video>
+
+          <!-- Busy / Transcode Overlay -->
+          <div class="stage-overlay" id="stageOverlay" hidden>
+            <div class="spinner"></div>
+            <p class="overlay-title" id="overlayTitle">Preparing video preview…</p>
+            <p class="overlay-sub" id="overlaySub">Converting unsupported container for browser playback</p>
+          </div>
+        </div>
+
+        <!-- Transport Controls -->
+        <div class="transport-bar" id="transportBar">
+          <div class="transport-left">
+            <button class="icon-btn" id="jumpInBtn" title="Jump to Trim Start (Home)" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="19 20 9 12 19 4 19 20" />
+                <line x1="5" y1="19" x2="5" y2="5" />
+              </svg>
+            </button>
+            <button class="icon-btn" id="stepBackBtn" title="Step Back 1 Frame (←)" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+            <button class="icon-btn play-btn" id="playPauseBtn" title="Play / Pause (Space)" disabled>
+              <svg id="playIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <svg id="pauseIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" hidden>
+                <rect x="6" y="4" width="4" height="16" />
+                <rect x="14" y="4" width="4" height="16" />
+              </svg>
+            </button>
+            <button class="icon-btn" id="stepFwdBtn" title="Step Forward 1 Frame (→)" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+            <button class="icon-btn" id="jumpOutBtn" title="Jump to Trim End (End)" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="5 4 15 12 5 20 5 4" />
+                <line x1="19" y1="5" x2="19" y2="19" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="time-readout">
+            <span class="time-current" id="currentTimeDisplay">00:00.00</span>
+            <span class="time-sep">/</span>
+            <span class="time-total" id="totalTimeDisplay">00:00.00</span>
+          </div>
+
+          <div class="transport-right">
+            <button class="pill-btn active" id="loopTrimBtn" title="Loop inside trim selection (L)" disabled>
+              Loop Trim
+            </button>
+            <select class="compact-select" id="playbackSpeedSelect" title="Preview Speed" disabled>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+            </select>
+            <button class="icon-btn" id="mutePreviewBtn" title="Mute Preview" disabled>
+              <svg id="volOnIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <svg id="volOffIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" hidden>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Inspector / Export Sidebar -->
+      <aside class="inspector-panel">
+        <div class="panel-section">
+          <div class="section-header">
+            <h3>Trim Selection</h3>
+            <button class="text-btn" id="resetTrimBtn" disabled>Reset</button>
+          </div>
+
+          <div class="trim-inputs-grid">
+            <div class="field-group">
+              <label for="trimStartInput">Start (In)</label>
+              <div class="input-with-action">
+                <input type="text" id="trimStartInput" value="00:00:00.00" disabled />
+                <button class="mini-btn" id="setInBtn" title="Set In at playhead (I)" disabled>Set</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="trimEndInput">End (Out)</label>
+              <div class="input-with-action">
+                <input type="text" id="trimEndInput" value="00:00:00.00" disabled />
+                <button class="mini-btn" id="setOutBtn" title="Set Out at playhead (O)" disabled>Set</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="selection-summary">
+            <span>Selected Clip Duration</span>
+            <strong id="trimDurationDisplay">00:00.00</strong>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-header">
+            <h3>Export Settings</h3>
+          </div>
+
+          <div class="form-stack">
+            <div class="field-group">
+              <label for="exportFormat">Output Format</label>
+              <select id="exportFormat" disabled>
+                <option value="mp4" selected>MP4 (H.264 + AAC)</option>
+                <option value="webm">WebM (VP9 + Opus)</option>
+                <option value="mov">MOV (QuickTime)</option>
+                <option value="gif">GIF (Animated)</option>
+                <option value="mp3">MP3 (Audio Only)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="trimMethod">Trim Mode</label>
+              <select id="trimMethod" disabled>
+                <option value="copy">Fast Stream Copy (Lossless, Instant)</option>
+                <option value="encode" selected>Accurate Re-encode (Frame-exact)</option>
+              </select>
+              <span class="field-hint" id="trimMethodHint">Frame-exact cut with custom quality &amp; format.</span>
+            </div>
+
+            <div class="two-col" id="videoOptionsRow">
+              <div class="field-group">
+                <label for="exportQuality">Quality</label>
+                <select id="exportQuality" disabled>
+                  <option value="high">High</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="compact">Compact</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="exportResolution">Resolution</label>
+                <select id="exportResolution" disabled>
+                  <option value="original" selected>Original</option>
+                  <option value="1080">1080p</option>
+                  <option value="720">720p</option>
+                  <option value="480">480p</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group" id="audioOptionGroup">
+              <label for="exportAudio">Audio Track</label>
+              <select id="exportAudio" disabled>
+                <option value="keep" selected>Keep Original Audio</option>
+                <option value="mute">Mute / Remove Audio</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-section export-footer">
+          <button class="btn btn-primary btn-block" id="exportBtn" disabled>
+            Export Trimmed Video
+          </button>
+
+          <div class="progress-card" id="exportProgressCard" hidden>
+            <div class="progress-top">
+              <span id="exportStatusText">Processing…</span>
+              <span id="exportPercentText">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="exportProgressFill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="download-card" id="downloadCard" hidden>
+            <div class="download-info">
+              <strong id="exportedFileName">output.mp4</strong>
+              <span id="exportedFileSize">0 MB</span>
+            </div>
+            <a class="btn btn-success btn-block" id="downloadLink" download="trimmed-video.mp4">
+              Download File
+            </a>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Timeline Dock -->
+    <footer class="timeline-dock">
+      <div class="timeline-header">
+        <div class="timeline-title">Timeline</div>
+        <div class="shortcuts-hint">
+          <span><kbd>Space</kbd> Play/Pause</span>
+          <span><kbd>I</kbd> Set In</span>
+          <span><kbd>O</kbd> Set Out</span>
+          <span><kbd>←</kbd><kbd>→</kbd> Frame Step</span>
+          <span><kbd>L</kbd> Loop</span>
+        </div>
+      </div>
+
+      <div class="timeline-ruler" id="timelineRuler"></div>
+
+      <div class="timeline-track-wrapper" id="timelineTrack">
+        <div class="filmstrip" id="filmstrip"></div>
+
+        <!-- Dimmed regions outside trim -->
+        <div class="trim-dim left" id="dimLeft"></div>
+        <div class="trim-dim right" id="dimRight"></div>
+
+        <!-- Active Trim Selection Box -->
+        <div class="trim-selection" id="trimSelection" hidden>
+          <div class="trim-handle left" id="handleLeft" title="Drag to set Start (In)">
+            <span class="handle-grip"></span>
+            <span class="handle-tooltip" id="tooltipLeft">00:00.00</span>
+          </div>
+          <div class="trim-body" id="trimBody" title="Drag to shift trim window"></div>
+          <div class="trim-handle right" id="handleRight" title="Drag to set End (Out)">
+            <span class="handle-grip"></span>
+            <span class="handle-tooltip" id="tooltipRight">00:00.00</span>
+          </div>
+        </div>
+
+        <!-- Playhead Needle -->
+        <div class="playhead" id="playhead" hidden>
+          <div class="playhead-head"></div>
+          <div class="playhead-line"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
