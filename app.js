@@ -75,7 +75,9 @@ const state = {
   ffmpeg: null,
   ffmpegLoaded: false,
   ffmpegLoading: null,
+  isMultiThread: false,
   sourceFile: null,
+  cachedInputName: null,
   previewUrl: null,
   exportUrl: null,
   duration: 0,
@@ -144,14 +146,34 @@ async function ensureFFmpeg() {
       els.exportProgressFill.style.width = `${pct}%`;
     });
 
-    await ffmpeg.load({
-      coreURL: '/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js',
-      wasmURL: '/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm',
-    });
+    const useMT = Boolean(window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
+    if (useMT) {
+      try {
+        await ffmpeg.load({
+          coreURL: '/node_modules/@ffmpeg/core-mt/dist/esm/ffmpeg-core.js',
+          wasmURL: '/node_modules/@ffmpeg/core-mt/dist/esm/ffmpeg-core.wasm',
+          workerURL: '/node_modules/@ffmpeg/core-mt/dist/esm/ffmpeg-core.worker.js',
+        });
+        state.isMultiThread = true;
+      } catch (mtErr) {
+        console.warn('Multi-thread FFmpeg failed, falling back to single-thread:', mtErr);
+        await ffmpeg.load({
+          coreURL: '/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js',
+          wasmURL: '/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm',
+        });
+        state.isMultiThread = false;
+      }
+    } else {
+      await ffmpeg.load({
+        coreURL: '/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js',
+        wasmURL: '/node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm',
+      });
+      state.isMultiThread = false;
+    }
 
     state.ffmpeg = ffmpeg;
     state.ffmpegLoaded = true;
-    setEngineStatus('ready', 'Engine: Ready');
+    setEngineStatus('ready', state.isMultiThread ? 'Engine: Ready (Multi-Thread)' : 'Engine: Ready');
     return ffmpeg;
   })().catch((err) => {
     state.ffmpegLoading = null;
@@ -165,6 +187,10 @@ async function ensureFFmpeg() {
 // ---------- File Loading & Universal Fallback ----------
 async function handleFileSelected(file) {
   if (!file) return;
+  if (state.ffmpegLoaded && state.cachedInputName) {
+    state.ffmpeg.deleteFile(state.cachedInputName).catch(() => {});
+  }
+  state.cachedInputName = null;
   state.sourceFile = file;
 
   if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
@@ -244,8 +270,9 @@ async function transcodePreviewProxy(file) {
   try {
     const ffmpeg = await ensureFFmpeg();
     const ext = (file.name.split('.').pop() || 'bin').toLowerCase();
-    const inputName = `preview_src.${ext}`;
+    const inputName = `source_input.${ext}`;
     await ffmpeg.writeFile(inputName, await fetchFile(file));
+    state.cachedInputName = inputName;
 
     await ffmpeg.exec([
       '-i', inputName,
@@ -259,7 +286,6 @@ async function transcodePreviewProxy(file) {
     ]);
 
     const data = await ffmpeg.readFile('preview_proxy.mp4');
-    await ffmpeg.deleteFile(inputName).catch(() => {});
     await ffmpeg.deleteFile('preview_proxy.mp4').catch(() => {});
 
     const blob = new Blob([data.buffer], { type: 'video/mp4' });
@@ -623,6 +649,9 @@ function syncExportOptionStates() {
   if (isAudioOnly || isGif) {
     els.trimMethod.value = 'encode';
   }
+  if (els.exportResolution.value !== 'original') {
+    els.trimMethod.value = 'encode';
+  }
 
   els.videoOptionsRow.style.display = isAudioOnly ? 'none' : 'grid';
   els.audioOptionGroup.style.display = isAudioOnly || isGif ? 'none' : 'flex';
@@ -657,7 +686,7 @@ async function exportVideo() {
   try {
     const ffmpeg = await ensureFFmpeg();
     const srcExt = (state.sourceFile.name.split('.').pop() || 'mp4').toLowerCase();
-    const inputName = `input.${srcExt}`;
+    const inputName = state.cachedInputName || `source_input.${srcExt}`;
     const fmt = els.exportFormat.value;
     const method = els.trimMethod.value;
     const quality = els.exportQuality.value;
@@ -668,8 +697,11 @@ async function exportVideo() {
     const outFileName = `${baseName}_trimmed.${fmt}`;
     const outputName = `output.${fmt}`;
 
-    els.exportStatusText.textContent = 'Loading video into memory…';
-    await ffmpeg.writeFile(inputName, await fetchFile(state.sourceFile));
+    if (!state.cachedInputName) {
+      els.exportStatusText.textContent = 'Loading video into memory…';
+      await ffmpeg.writeFile(inputName, await fetchFile(state.sourceFile));
+      state.cachedInputName = inputName;
+    }
 
     const startStr = state.trimStart.toFixed(3);
     const durStr = Math.max(0.1, state.trimEnd - state.trimStart).toFixed(3);
@@ -705,7 +737,7 @@ async function exportVideo() {
 
         if (fmt === 'webm') {
           const crf = quality === 'high' ? '24' : quality === 'balanced' ? '32' : '40';
-          args.push('-c:v', 'libvpx-vp9', '-crf', crf, '-b:v', '0');
+          args.push('-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '4', '-crf', crf, '-b:v', '0');
           if (audioMode === 'mute') {
             args.push('-an');
           } else {
@@ -714,7 +746,8 @@ async function exportVideo() {
         } else {
           // mp4 or mov
           const crf = quality === 'high' ? '18' : quality === 'balanced' ? '23' : '29';
-          args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', crf);
+          const preset = quality === 'high' ? 'superfast' : 'ultrafast';
+          args.push('-c:v', 'libx264', '-preset', preset, '-crf', crf);
           if (audioMode === 'mute') {
             args.push('-an');
           } else {
@@ -726,14 +759,14 @@ async function exportVideo() {
       }
     }
 
-    els.exportStatusText.textContent = 'Trimming & encoding…';
+    els.exportStatusText.textContent =
+      method === 'copy' ? 'Fast stream copying…' : 'Trimming & encoding…';
     const exitCode = await ffmpeg.exec(args);
     if (exitCode !== 0) {
       throw new Error(`FFmpeg exited with code ${exitCode}. Try switching Trim Mode to "Accurate Re-encode".`);
     }
 
     const data = await ffmpeg.readFile(outputName);
-    await ffmpeg.deleteFile(inputName).catch(() => {});
     await ffmpeg.deleteFile(outputName).catch(() => {});
 
     const mimeMap = {

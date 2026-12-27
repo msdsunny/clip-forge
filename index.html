@@ -209,10 +209,10 @@
             <div class="field-group">
               <label for="trimMethod">Trim Mode</label>
               <select id="trimMethod" disabled>
-                <option value="copy">Fast Stream Copy (Lossless, Instant)</option>
-                <option value="encode" selected>Accurate Re-encode (Frame-exact)</option>
+                <option value="copy" selected>Fast Stream Copy (Lossless, Instant)</option>
+                <option value="encode">Accurate Re-encode (Frame-exact)</option>
               </select>
-              <span class="field-hint" id="trimMethodHint">Frame-exact cut with custom quality &amp; format.</span>
+              <span class="field-hint" id="trimMethodHint">Instant lossless cut (keyframe-aligned, original codec).</span>
             </div>
 
             <div class="two-col" id="videoOptionsRow">

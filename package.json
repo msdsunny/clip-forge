@@ -21,6 +21,7 @@
   "license": "MIT",
   "dependencies": {
     "@ffmpeg/core": "^0.12.6",
+    "@ffmpeg/core-mt": "^0.12.6",
     "@ffmpeg/ffmpeg": "^0.12.10",
     "@ffmpeg/util": "^0.12.1"
   }
