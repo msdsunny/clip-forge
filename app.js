@@ -6,8 +6,10 @@ const $ = (id) => document.getElementById(id);
 const els = {
   fileInput: $('fileInput'),
   openBtnLabel: $('openBtnLabel'),
+  closeVideoBtn: $('closeVideoBtn'),
   topExportBtn: $('topExportBtn'),
   exportBtn: $('exportBtn'),
+  trimAnotherBtn: $('trimAnotherBtn'),
   engineDot: $('engineDot'),
   engineText: $('engineText'),
   fileMetaBar: $('fileMetaBar'),
@@ -185,8 +187,57 @@ async function ensureFFmpeg() {
 }
 
 // ---------- File Loading & Universal Fallback ----------
+function resetEditor() {
+  if (state.isExporting) return;
+  state.thumbJobId++;
+  els.video.pause();
+  els.video.removeAttribute('src');
+  els.video.load();
+
+  if (state.previewUrl) {
+    URL.revokeObjectURL(state.previewUrl);
+    state.previewUrl = null;
+  }
+  if (state.exportUrl) {
+    URL.revokeObjectURL(state.exportUrl);
+    state.exportUrl = null;
+  }
+  if (state.ffmpegLoaded && state.cachedInputName) {
+    state.ffmpeg.deleteFile(state.cachedInputName).catch(() => {});
+  }
+
+  state.cachedInputName = null;
+  state.sourceFile = null;
+  state.duration = 0;
+  state.trimStart = 0;
+  state.trimEnd = 0;
+
+  els.video.hidden = true;
+  els.dropzone.hidden = false;
+  els.fileMetaBar.hidden = true;
+  els.closeVideoBtn.hidden = true;
+  els.downloadCard.hidden = true;
+  els.exportProgressCard.hidden = true;
+  els.openBtnLabel.textContent = 'Open Video';
+  els.playIcon.hidden = false;
+  els.pauseIcon.hidden = true;
+  els.currentTimeDisplay.textContent = '00:00.00';
+  els.totalTimeDisplay.textContent = '00:00.00';
+  els.trimDurationDisplay.textContent = '00:00.00';
+  els.trimStartInput.value = '00:00:00.00';
+  els.trimEndInput.value = '00:00:00.00';
+  els.filmstrip.innerHTML = '';
+  els.timelineRuler.innerHTML = '';
+
+  enableControls(false);
+}
+
 async function handleFileSelected(file) {
   if (!file) return;
+  els.video.pause();
+  els.playIcon.hidden = false;
+  els.pauseIcon.hidden = true;
+
   if (state.ffmpegLoaded && state.cachedInputName) {
     state.ffmpeg.deleteFile(state.cachedInputName).catch(() => {});
   }
@@ -203,6 +254,7 @@ async function handleFileSelected(file) {
 
   els.dropzone.hidden = true;
   els.video.hidden = false;
+  els.closeVideoBtn.hidden = false;
   els.openBtnLabel.textContent = 'Replace Video';
 
   els.fileMetaBar.hidden = false;
@@ -803,6 +855,8 @@ async function exportVideo() {
 
 els.exportBtn.addEventListener('click', exportVideo);
 els.topExportBtn.addEventListener('click', exportVideo);
+els.closeVideoBtn.addEventListener('click', resetEditor);
+els.trimAnotherBtn.addEventListener('click', resetEditor);
 
 // ---------- File Input & Drag/Drop ----------
 els.fileInput.addEventListener('change', (e) => {

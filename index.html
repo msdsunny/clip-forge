@@ -39,7 +39,7 @@
           <span id="engineText">Engine: Standby</span>
         </div>
 
-        <label class="btn btn-secondary" for="fileInput">
+        <label class="btn btn-secondary" for="fileInput" title="Open or replace video">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             <polyline points="17 8 12 3 7 8" />
@@ -48,6 +48,10 @@
           <span id="openBtnLabel">Open Video</span>
         </label>
         <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" hidden />
+
+        <button class="btn btn-secondary" id="closeVideoBtn" title="Close current video and start fresh" hidden>
+          <span>New / Clear</span>
+        </button>
 
         <button class="btn btn-primary" id="topExportBtn" disabled>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -269,6 +273,9 @@
             <a class="btn btn-success btn-block" id="downloadLink" download="trimmed-video.mp4">
               Download File
             </a>
+            <button class="btn btn-secondary btn-block" id="trimAnotherBtn" type="button">
+              Trim Another Video
+            </button>
           </div>
         </div>
       </aside>
