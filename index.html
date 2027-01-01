@@ -50,8 +50,16 @@
         <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" multiple hidden />
         <input type="file" id="mergeAddInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" multiple hidden />
 
-        <button class="btn btn-secondary" id="closeVideoBtn" title="Close current video and start fresh" hidden>
-          <span>New / Clear</span>
+        <label class="btn btn-secondary" for="mergeAddInput" id="addClipTopBtn" title="Add another video to merge with this one" hidden>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Add Clip</span>
+        </label>
+
+        <button class="btn btn-secondary" id="closeVideoBtn" title="Clear current video and start fresh" hidden>
+          <span>Clear</span>
         </button>
 
         <button class="btn btn-primary" id="topExportBtn" disabled>

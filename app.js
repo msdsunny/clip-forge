@@ -7,6 +7,7 @@ const els = {
   fileInput: $('fileInput'),
   mergeAddInput: $('mergeAddInput'),
   openBtnLabel: $('openBtnLabel'),
+  addClipTopBtn: $('addClipTopBtn'),
   closeVideoBtn: $('closeVideoBtn'),
   topExportBtn: $('topExportBtn'),
   exportBtn: $('exportBtn'),
@@ -237,6 +238,7 @@ function resetEditor() {
   els.video.hidden = true;
   els.dropzone.hidden = false;
   els.fileMetaBar.hidden = true;
+  els.addClipTopBtn.hidden = true;
   els.closeVideoBtn.hidden = true;
   els.downloadCard.hidden = true;
   els.exportProgressCard.hidden = true;
@@ -276,6 +278,7 @@ async function handleFileSelected(file) {
 
   els.dropzone.hidden = true;
   els.video.hidden = false;
+  els.addClipTopBtn.hidden = false;
   els.closeVideoBtn.hidden = false;
   els.openBtnLabel.textContent = 'Replace Video';
 
@@ -841,6 +844,7 @@ async function addMergeClips(files) {
   setMode('merge');
   els.dropzone.hidden = true;
   els.video.hidden = false;
+  els.addClipTopBtn.hidden = false;
   els.closeVideoBtn.hidden = false;
   els.openBtnLabel.textContent = 'Replace Video';
 
