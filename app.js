@@ -5,11 +5,23 @@ const $ = (id) => document.getElementById(id);
 
 const els = {
   fileInput: $('fileInput'),
+  mergeAddInput: $('mergeAddInput'),
   openBtnLabel: $('openBtnLabel'),
   closeVideoBtn: $('closeVideoBtn'),
   topExportBtn: $('topExportBtn'),
   exportBtn: $('exportBtn'),
   trimAnotherBtn: $('trimAnotherBtn'),
+  modeTrimTab: $('modeTrimTab'),
+  modeMergeTab: $('modeMergeTab'),
+  mergeCountBadge: $('mergeCountBadge'),
+  trimSection: $('trimSection'),
+  mergeSection: $('mergeSection'),
+  mergeClipList: $('mergeClipList'),
+  mergeTotalDuration: $('mergeTotalDuration'),
+  trimMethodGroup: $('trimMethodGroup'),
+  mergeMethodGroup: $('mergeMethodGroup'),
+  mergeMethod: $('mergeMethod'),
+  mergeMethodHint: $('mergeMethodHint'),
   engineDot: $('engineDot'),
   engineText: $('engineText'),
   fileMetaBar: $('fileMetaBar'),
@@ -78,6 +90,9 @@ const state = {
   ffmpegLoaded: false,
   ffmpegLoading: null,
   isMultiThread: false,
+  mode: 'trim',
+  mergeClips: [],
+  activeMergeId: null,
   sourceFile: null,
   cachedInputName: null,
   previewUrl: null,
@@ -211,6 +226,13 @@ function resetEditor() {
   state.duration = 0;
   state.trimStart = 0;
   state.trimEnd = 0;
+
+  state.mergeClips.forEach((c) => {
+    if (c.previewUrl) URL.revokeObjectURL(c.previewUrl);
+  });
+  state.mergeClips = [];
+  state.activeMergeId = null;
+  renderMergeList();
 
   els.video.hidden = true;
   els.dropzone.hidden = false;
@@ -694,9 +716,41 @@ els.trimEndInput.addEventListener('change', () => {
 // ---------- Export Options Sync ----------
 function syncExportOptionStates() {
   const fmt = els.exportFormat.value;
+  const isMerge = state.mode === 'merge';
   const isAudioOnly = fmt === 'mp3';
   const isGif = fmt === 'gif';
   const isCopy = els.trimMethod.value === 'copy';
+
+  els.trimSection.hidden = isMerge;
+  els.mergeSection.hidden = !isMerge;
+  els.trimMethodGroup.hidden = isMerge;
+  els.mergeMethodGroup.hidden = !isMerge;
+
+  if (isMerge) {
+    if (isAudioOnly || isGif) {
+      els.exportFormat.value = 'mp4';
+    }
+    const mergeIsCopy = els.mergeMethod.value === 'copy';
+    els.exportFormat.disabled = state.mergeClips.length === 0;
+    els.exportQuality.disabled = state.mergeClips.length === 0 || mergeIsCopy;
+    els.exportResolution.disabled = state.mergeClips.length === 0 || mergeIsCopy;
+    els.exportAudio.disabled = state.mergeClips.length === 0 || mergeIsCopy;
+    els.videoOptionsRow.style.display = 'grid';
+    els.audioOptionGroup.style.display = 'flex';
+    els.mergeMethodHint.textContent = mergeIsCopy
+      ? 'Instant lossless concat (requires matching codec, resolution & audio).'
+      : 'Normalizes resolution, FPS & audio so any clips combine cleanly.';
+    const readyToMerge = state.mergeClips.length >= 2 && !state.isExporting;
+    els.exportBtn.disabled = !readyToMerge;
+    els.topExportBtn.disabled = !readyToMerge;
+    els.exportBtn.textContent = `Merge & Export (${state.mergeClips.length} Clips)`;
+    return;
+  }
+
+  els.exportBtn.textContent = 'Export Trimmed Video';
+  const hasVideo = Boolean(state.duration);
+  els.exportBtn.disabled = !hasVideo || state.isExporting;
+  els.topExportBtn.disabled = !hasVideo || state.isExporting;
 
   if (isAudioOnly || isGif) {
     els.trimMethod.value = 'encode';
@@ -721,9 +775,211 @@ function syncExportOptionStates() {
 
 els.exportFormat.addEventListener('change', syncExportOptionStates);
 els.trimMethod.addEventListener('change', syncExportOptionStates);
+els.mergeMethod.addEventListener('change', syncExportOptionStates);
+
+// ---------- Mode & Merge Queue Management ----------
+function setMode(mode) {
+  state.mode = mode;
+  els.modeTrimTab.classList.toggle('active', mode === 'trim');
+  els.modeMergeTab.classList.toggle('active', mode === 'merge');
+  els.modeTrimTab.setAttribute('aria-selected', String(mode === 'trim'));
+  els.modeMergeTab.setAttribute('aria-selected', String(mode === 'merge'));
+
+  // Seed merge queue with currently loaded single video if switching to Merge
+  if (mode === 'merge' && state.mergeClips.length === 0 && state.sourceFile) {
+    state.mergeClips.push({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      file: state.sourceFile,
+      name: state.sourceFile.name,
+      size: state.sourceFile.size,
+      duration: state.duration || 0,
+      width: els.video.videoWidth || 0,
+      height: els.video.videoHeight || 0,
+      previewUrl: state.previewUrl,
+    });
+    state.activeMergeId = state.mergeClips[0].id;
+    renderMergeList();
+  }
+
+  syncExportOptionStates();
+}
+
+els.modeTrimTab.addEventListener('click', () => setMode('trim'));
+els.modeMergeTab.addEventListener('click', () => setMode('merge'));
+
+function probeNativeVideoMeta(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.muted = true;
+    let settled = false;
+
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve({
+        ok,
+        url,
+        duration: ok && Number.isFinite(v.duration) ? v.duration : 0,
+        width: ok ? v.videoWidth : 0,
+        height: ok ? v.videoHeight : 0,
+      });
+    };
+
+    v.onloadedmetadata = () => finish(v.videoWidth > 0 && Number.isFinite(v.duration));
+    v.onerror = () => finish(false);
+    v.src = url;
+    setTimeout(() => finish(v.videoWidth > 0 && Number.isFinite(v.duration)), 2500);
+  });
+}
+
+async function addMergeClips(files) {
+  const fileList = Array.from(files || []).filter(Boolean);
+  if (fileList.length === 0) return;
+
+  setMode('merge');
+  els.dropzone.hidden = true;
+  els.video.hidden = false;
+  els.closeVideoBtn.hidden = false;
+  els.openBtnLabel.textContent = 'Replace Video';
+
+  for (const file of fileList) {
+    const meta = await probeNativeVideoMeta(file);
+    const clip = {
+      id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random()}`,
+      file,
+      name: file.name,
+      size: file.size,
+      duration: meta.duration,
+      width: meta.width,
+      height: meta.height,
+      previewUrl: meta.ok ? meta.url : null,
+    };
+    if (!meta.ok) URL.revokeObjectURL(meta.url);
+    state.mergeClips.push(clip);
+    if (!state.activeMergeId) {
+      await previewMergeClip(clip);
+    }
+  }
+
+  renderMergeList();
+  syncExportOptionStates();
+}
+
+async function previewMergeClip(clip) {
+  state.activeMergeId = clip.id;
+  state.sourceFile = clip.file;
+  els.fileMetaBar.hidden = false;
+  els.metaFileName.textContent = clip.name;
+  els.metaSize.textContent = formatBytes(clip.size);
+
+  if (clip.previewUrl) {
+    const ok = await tryLoadVideoElement(clip.previewUrl);
+    if (ok) {
+      state.previewUrl = clip.previewUrl;
+      onVideoReady();
+    }
+  } else {
+    els.metaResolution.textContent = `${clip.width || '?'}×${clip.height || '?'}`;
+    els.metaDuration.textContent = clip.duration ? formatTime(clip.duration) : 'Non-native';
+  }
+  renderMergeList();
+}
+
+function renderMergeList() {
+  els.mergeCountBadge.textContent = String(state.mergeClips.length);
+  const totalSec = state.mergeClips.reduce((sum, c) => sum + (c.duration || 0), 0);
+  els.mergeTotalDuration.textContent = formatTime(totalSec);
+
+  if (state.mergeClips.length === 0) {
+    els.mergeClipList.innerHTML =
+      '<div class="merge-empty">Import 2 or more videos to merge them in order.</div>';
+    return;
+  }
+
+  els.mergeClipList.innerHTML = '';
+  state.mergeClips.forEach((clip, idx) => {
+    const row = document.createElement('div');
+    row.className = `merge-item${clip.id === state.activeMergeId ? ' active' : ''}`;
+
+    const indexEl = document.createElement('span');
+    indexEl.className = 'merge-index';
+    indexEl.textContent = String(idx + 1);
+
+    const infoEl = document.createElement('div');
+    infoEl.className = 'merge-item-info';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'merge-item-name';
+    nameEl.textContent = clip.name;
+
+    const metaEl = document.createElement('span');
+    metaEl.className = 'merge-item-meta';
+    const durStr = clip.duration ? formatTime(clip.duration) : 'Auto';
+    const resStr = clip.width && clip.height ? `${clip.width}×${clip.height}` : formatBytes(clip.size);
+    metaEl.textContent = `${durStr} • ${resStr}`;
+
+    infoEl.append(nameEl, metaEl);
+
+    const actionsEl = document.createElement('div');
+    actionsEl.className = 'merge-item-actions';
+
+    const upBtn = document.createElement('button');
+    upBtn.className = 'mini-icon-btn';
+    upBtn.type = 'button';
+    upBtn.title = 'Move Up';
+    upBtn.textContent = '↑';
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      [state.mergeClips[idx - 1], state.mergeClips[idx]] = [state.mergeClips[idx], state.mergeClips[idx - 1]];
+      renderMergeList();
+    });
+
+    const downBtn = document.createElement('button');
+    downBtn.className = 'mini-icon-btn';
+    downBtn.type = 'button';
+    downBtn.title = 'Move Down';
+    downBtn.textContent = '↓';
+    downBtn.disabled = idx === state.mergeClips.length - 1;
+    downBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      [state.mergeClips[idx], state.mergeClips[idx + 1]] = [state.mergeClips[idx + 1], state.mergeClips[idx]];
+      renderMergeList();
+    });
+
+    const rmBtn = document.createElement('button');
+    rmBtn.className = 'mini-icon-btn danger';
+    rmBtn.type = 'button';
+    rmBtn.title = 'Remove Clip';
+    rmBtn.textContent = '×';
+    rmBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const [removed] = state.mergeClips.splice(idx, 1);
+      if (removed?.previewUrl && removed.previewUrl !== state.previewUrl) {
+        URL.revokeObjectURL(removed.previewUrl);
+      }
+      if (state.activeMergeId === removed?.id) {
+        state.activeMergeId = state.mergeClips[0]?.id || null;
+        if (state.mergeClips[0]) previewMergeClip(state.mergeClips[0]);
+      }
+      renderMergeList();
+      syncExportOptionStates();
+    });
+
+    actionsEl.append(upBtn, downBtn, rmBtn);
+    row.append(indexEl, infoEl, actionsEl);
+    row.addEventListener('click', () => previewMergeClip(clip));
+    els.mergeClipList.appendChild(row);
+  });
+}
 
 // ---------- Export Pipeline ----------
 async function exportVideo() {
+  if (state.mode === 'merge') {
+    return mergeAndExport();
+  }
   if (!state.sourceFile || state.isExporting) return;
 
   state.isExporting = true;
@@ -847,8 +1103,173 @@ async function exportVideo() {
     els.exportStatusText.textContent = `Error: ${err.message}`;
   } finally {
     state.isExporting = false;
-    els.exportBtn.disabled = false;
-    els.topExportBtn.disabled = false;
+    syncExportOptionStates();
+  }
+}
+
+async function mergeAndExport() {
+  if (state.mergeClips.length < 2 || state.isExporting) return;
+
+  state.isExporting = true;
+  els.exportBtn.disabled = true;
+  els.topExportBtn.disabled = true;
+  els.downloadCard.hidden = true;
+  els.exportProgressCard.hidden = false;
+  els.exportStatusText.textContent = 'Initializing FFmpeg…';
+  els.exportPercentText.textContent = '0%';
+  els.exportProgressFill.style.width = '0%';
+
+  const tempFiles = [];
+  try {
+    const ffmpeg = await ensureFFmpeg();
+    const fmt = els.exportFormat.value === 'gif' || els.exportFormat.value === 'mp3' ? 'mp4' : els.exportFormat.value;
+    const method = els.mergeMethod.value;
+    const quality = els.exportQuality.value;
+    const resolution = els.exportResolution.value;
+    const audioMode = els.exportAudio.value;
+
+    const outFileName = `merged_video.${fmt}`;
+    const outputName = `merged_output.${fmt}`;
+    tempFiles.push(outputName, 'concat.txt');
+
+    if (method === 'copy') {
+      const lines = [];
+      for (let i = 0; i < state.mergeClips.length; i++) {
+        const clip = state.mergeClips[i];
+        const ext = (clip.name.split('.').pop() || 'mp4').toLowerCase();
+        const inName = `m_in_${i}.${ext}`;
+        tempFiles.push(inName);
+        els.exportStatusText.textContent = `Loading clip ${i + 1}/${state.mergeClips.length}…`;
+        await ffmpeg.writeFile(inName, await fetchFile(clip.file));
+        lines.push(`file '${inName}'`);
+      }
+      await ffmpeg.writeFile('concat.txt', lines.join('\n'));
+      els.exportStatusText.textContent = 'Fast concatenating clips…';
+      const args = ['-f', 'concat', '-safe', '0', '-i', 'concat.txt', '-c', 'copy'];
+      if (fmt === 'mp4' || fmt === 'mov') args.push('-movflags', '+faststart');
+      args.push(outputName);
+      const code = await ffmpeg.exec(args);
+      if (code !== 0) {
+        throw new Error('Fast Concat failed (clips differ in codec/size). Switch Merge Mode to "Universal Merge".');
+      }
+    } else {
+      // Determine target dimensions (even numbers required by libx264)
+      let targetW = 1280;
+      let targetH = 720;
+      const firstWithDims = state.mergeClips.find((c) => c.width > 0 && c.height > 0);
+      if (resolution !== 'original') {
+        targetH = Number(resolution);
+        const aspect = firstWithDims ? firstWithDims.width / firstWithDims.height : 16 / 9;
+        targetW = Math.max(2, Math.round((targetH * aspect) / 2) * 2);
+      } else if (firstWithDims) {
+        targetW = Math.max(2, Math.floor(firstWithDims.width / 2) * 2);
+        targetH = Math.max(2, Math.floor(firstWithDims.height / 2) * 2);
+      }
+
+      const crf = quality === 'high' ? '19' : quality === 'balanced' ? '23' : '29';
+      const preset = quality === 'high' ? 'superfast' : 'ultrafast';
+      const normLines = [];
+
+      for (let i = 0; i < state.mergeClips.length; i++) {
+        const clip = state.mergeClips[i];
+        const ext = (clip.name.split('.').pop() || 'mp4').toLowerCase();
+        const inName = `m_in_${i}.${ext}`;
+        const normName = `norm_${i}.ts`;
+        tempFiles.push(inName, normName);
+
+        els.exportStatusText.textContent = `Preparing clip ${i + 1}/${state.mergeClips.length}…`;
+        els.exportPercentText.textContent = `${Math.round((i / state.mergeClips.length) * 85)}%`;
+        els.exportProgressFill.style.width = `${Math.round((i / state.mergeClips.length) * 85)}%`;
+
+        await ffmpeg.writeFile(inName, await fetchFile(clip.file));
+
+        const vf = `scale=${targetW}:${targetH}:force_original_aspect_ratio=decrease,pad=${targetW}:${targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p`;
+        const baseArgs = ['-i', inName, '-vf', vf, '-c:v', 'libx264', '-preset', preset, '-crf', crf];
+
+        let code = 1;
+        if (audioMode === 'mute') {
+          code = await ffmpeg.exec([...baseArgs, '-an', '-f', 'mpegts', normName]);
+        } else {
+          // Try normalizing with existing audio first
+          code = await ffmpeg.exec([
+            ...baseArgs,
+            '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '160k',
+            '-f', 'mpegts', normName,
+          ]);
+          // If clip has no audio stream, inject silent stereo track so concat stays aligned
+          if (code !== 0) {
+            code = await ffmpeg.exec([
+              '-i', inName,
+              '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+              '-shortest',
+              '-vf', vf,
+              '-c:v', 'libx264', '-preset', preset, '-crf', crf,
+              '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '160k',
+              '-f', 'mpegts', normName,
+            ]);
+          }
+        }
+
+        if (code !== 0) {
+          throw new Error(`Failed to process clip "${clip.name}" (exit ${code}).`);
+        }
+        await ffmpeg.deleteFile(inName).catch(() => {});
+        normLines.push(`file '${normName}'`);
+      }
+
+      await ffmpeg.writeFile('concat.txt', normLines.join('\n'));
+      els.exportStatusText.textContent = 'Stitching all clips together…';
+      els.exportPercentText.textContent = '90%';
+      els.exportProgressFill.style.width = '90%';
+
+      let finalArgs;
+      if (fmt === 'webm') {
+        finalArgs = [
+          '-f', 'concat', '-safe', '0', '-i', 'concat.txt',
+          '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '4', '-crf', '30', '-b:v', '0',
+          ...(audioMode === 'mute' ? ['-an'] : ['-c:a', 'libopus']),
+          outputName,
+        ];
+      } else {
+        finalArgs = [
+          '-f', 'concat', '-safe', '0', '-i', 'concat.txt',
+          '-c', 'copy',
+          ...(audioMode === 'mute' ? [] : ['-bsf:a', 'aac_adtstoasc']),
+          '-movflags', '+faststart',
+          outputName,
+        ];
+      }
+
+      const stitchCode = await ffmpeg.exec(finalArgs);
+      if (stitchCode !== 0) {
+        throw new Error(`Stitching failed with exit code ${stitchCode}.`);
+      }
+    }
+
+    const data = await ffmpeg.readFile(outputName);
+    const mimeMap = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
+    const blob = new Blob([data.buffer], { type: mimeMap[fmt] || 'video/mp4' });
+
+    if (state.exportUrl) URL.revokeObjectURL(state.exportUrl);
+    state.exportUrl = URL.createObjectURL(blob);
+
+    els.exportPercentText.textContent = '100%';
+    els.exportProgressFill.style.width = '100%';
+    els.exportStatusText.textContent = 'Merge complete!';
+
+    els.exportedFileName.textContent = outFileName;
+    els.exportedFileSize.textContent = formatBytes(blob.size);
+    els.downloadLink.href = state.exportUrl;
+    els.downloadLink.download = outFileName;
+    els.downloadCard.hidden = false;
+  } catch (err) {
+    console.error(err);
+    els.exportStatusText.textContent = `Error: ${err.message}`;
+  } finally {
+    for (const f of tempFiles) {
+      if (state.ffmpegLoaded) state.ffmpeg.deleteFile(f).catch(() => {});
+    }
+    state.isExporting = false;
     syncExportOptionStates();
   }
 }
@@ -860,8 +1281,24 @@ els.trimAnotherBtn.addEventListener('click', resetEditor);
 
 // ---------- File Input & Drag/Drop ----------
 els.fileInput.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (file) handleFileSelected(file);
+  const files = Array.from(e.target.files || []);
+  if (files.length > 1) {
+    state.mergeClips = [];
+    state.activeMergeId = null;
+    addMergeClips(files);
+  } else if (files.length === 1) {
+    if (state.mode === 'merge') {
+      addMergeClips(files);
+    } else {
+      handleFileSelected(files[0]);
+    }
+  }
+  e.target.value = '';
+});
+
+els.mergeAddInput.addEventListener('change', (e) => {
+  const files = Array.from(e.target.files || []);
+  if (files.length > 0) addMergeClips(files);
   e.target.value = '';
 });
 
@@ -880,8 +1317,12 @@ els.fileInput.addEventListener('change', (e) => {
 });
 
 els.viewport.addEventListener('drop', (e) => {
-  const file = e.dataTransfer?.files?.[0];
-  if (file) handleFileSelected(file);
+  const files = Array.from(e.dataTransfer?.files || []);
+  if (files.length > 1 || (files.length === 1 && state.mode === 'merge')) {
+    addMergeClips(files);
+  } else if (files.length === 1) {
+    handleFileSelected(files[0]);
+  }
 });
 
 // ---------- Keyboard Shortcuts ----------

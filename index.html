@@ -47,7 +47,8 @@
           </svg>
           <span id="openBtnLabel">Open Video</span>
         </label>
-        <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" hidden />
+        <input type="file" id="fileInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" multiple hidden />
+        <input type="file" id="mergeAddInput" accept="video/*,.mkv,.avi,.mov,.flv,.wmv,.ts,.m2ts,.m4v,.3gp,.ogv,.webm,.mp4" multiple hidden />
 
         <button class="btn btn-secondary" id="closeVideoBtn" title="Close current video and start fresh" hidden>
           <span>New / Clear</span>
@@ -78,9 +79,9 @@
                   <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
                 </svg>
               </div>
-              <h2>Drop any video file here</h2>
-              <p>Supports MP4, MOV, MKV, AVI, WebM, FLV, WMV, TS, 3GP &amp; more — processed 100% locally in your browser.</p>
-              <label class="btn btn-primary btn-lg" for="fileInput">Choose Video File</label>
+              <h2>Drop one or multiple video files</h2>
+              <p>Trim a single video or import multiple clips to merge together. Supports MP4, MOV, MKV, AVI, WebM, FLV, WMV, TS &amp; more — 100% locally.</p>
+              <label class="btn btn-primary btn-lg" for="fileInput">Choose Video(s)</label>
             </div>
           </div>
 
@@ -164,7 +165,16 @@
 
       <!-- Right Inspector / Export Sidebar -->
       <aside class="inspector-panel">
-        <div class="panel-section">
+        <div class="mode-tabs" role="tablist">
+          <button class="mode-tab active" id="modeTrimTab" type="button" role="tab" aria-selected="true">
+            Trim Video
+          </button>
+          <button class="mode-tab" id="modeMergeTab" type="button" role="tab" aria-selected="false">
+            Merge Clips <span class="mode-badge" id="mergeCountBadge">0</span>
+          </button>
+        </div>
+
+        <div class="panel-section" id="trimSection">
           <div class="section-header">
             <h3>Trim Selection</h3>
             <button class="text-btn" id="resetTrimBtn" disabled>Reset</button>
@@ -193,6 +203,22 @@
           </div>
         </div>
 
+        <div class="panel-section" id="mergeSection" hidden>
+          <div class="section-header">
+            <h3>Merge Queue</h3>
+            <label class="text-btn" for="mergeAddInput" style="cursor: pointer;">+ Add Clips</label>
+          </div>
+
+          <div class="merge-list" id="mergeClipList">
+            <div class="merge-empty">Import 2 or more videos to merge them in order.</div>
+          </div>
+
+          <div class="selection-summary">
+            <span>Combined Duration</span>
+            <strong id="mergeTotalDuration">00:00.00</strong>
+          </div>
+        </div>
+
         <div class="panel-section">
           <div class="section-header">
             <h3>Export Settings</h3>
@@ -210,13 +236,22 @@
               </select>
             </div>
 
-            <div class="field-group">
+            <div class="field-group" id="trimMethodGroup">
               <label for="trimMethod">Trim Mode</label>
               <select id="trimMethod" disabled>
                 <option value="copy" selected>Fast Stream Copy (Lossless, Instant)</option>
                 <option value="encode">Accurate Re-encode (Frame-exact)</option>
               </select>
               <span class="field-hint" id="trimMethodHint">Instant lossless cut (keyframe-aligned, original codec).</span>
+            </div>
+
+            <div class="field-group" id="mergeMethodGroup" hidden>
+              <label for="mergeMethod">Merge Mode</label>
+              <select id="mergeMethod">
+                <option value="universal" selected>Universal Merge (Any Format / Size)</option>
+                <option value="copy">Fast Concat (Same Codec &amp; Size Only)</option>
+              </select>
+              <span class="field-hint" id="mergeMethodHint">Normalizes resolution, FPS &amp; audio so any clips combine cleanly.</span>
             </div>
 
             <div class="two-col" id="videoOptionsRow">
